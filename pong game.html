@@ -1,0 +1,229 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8" />
+  <title>Simple Pong</title>
+  <style>
+    html,body { height:100%; margin:0; display:flex; align-items:center; justify-content:center; background:#111; color:#fff; font-family:monospace; }
+    canvas { background:#000; display:block; box-shadow:0 0 20px rgba(0,0,0,0.7); border:4px solid #222; }
+    .controls { position:fixed; top:12px; left:12px; font-size:14px; color:#ddd; }
+  </style>
+</head>
+<body>
+  <div class="controls">Controls: Mouse moves left paddle. Arrow Up/Down also move paddle.</div>
+  <canvas id="game" width="800" height="500"></canvas>
+
+  <script>
+    const canvas = document.getElementById('game');
+    const ctx = canvas.getContext('2d');
+    const W = canvas.width, H = canvas.height;
+
+    // Game objects
+    const paddle = {
+      width: 10,
+      height: 100,
+      speed: 6
+    };
+
+    const leftP = {
+      x: 10,
+      y: (H - paddle.height) / 2,
+      width: paddle.width,
+      height: paddle.height
+    };
+
+    const rightP = {
+      x: W - 10 - paddle.width,
+      y: (H - paddle.height) / 2,
+      width: paddle.width,
+      height: paddle.height
+    };
+
+    const ball = {
+      x: W/2,
+      y: H/2,
+      r: 8,
+      speed: 5,
+      dx: 5,
+      dy: 2
+    };
+
+    let scores = { left: 0, right: 0 };
+    const winningScore = 11; // optional, not enforced for reset here
+
+    // Input
+    let upPressed = false;
+    let downPressed = false;
+
+    // Initialize ball in random direction
+    function resetBall(goalTowardRight = Math.random() > 0.5) {
+      ball.x = W/2;
+      ball.y = H/2;
+      ball.speed = 5;
+      const angle = (Math.random() * Math.PI/4) - (Math.PI/8); // slight vertical randomness
+      ball.dx = (goalTowardRight ? 1 : -1) * ball.speed * Math.cos(angle);
+      ball.dy = ball.speed * Math.sin(angle);
+    }
+
+    resetBall(true);
+
+    // Mouse control: move left paddle to mouse Y
+    canvas.addEventListener('mousemove', (e) => {
+      const rect = canvas.getBoundingClientRect();
+      const mouseY = e.clientY - rect.top;
+      leftP.y = mouseY - leftP.height / 2;
+      clampPaddles();
+    });
+
+    // Keyboard control
+    window.addEventListener('keydown', (e) => {
+      if (e.key === 'ArrowUp') upPressed = true;
+      if (e.key === 'ArrowDown') downPressed = true;
+    });
+    window.addEventListener('keyup', (e) => {
+      if (e.key === 'ArrowUp') upPressed = false;
+      if (e.key === 'ArrowDown') downPressed = false;
+    });
+
+    function clampPaddles() {
+      leftP.y = Math.max(0, Math.min(H - leftP.height, leftP.y));
+      rightP.y = Math.max(0, Math.min(H - rightP.height, rightP.y));
+    }
+
+    // Simple AI for right paddle: follow the ball with max speed
+    function updateComputer() {
+      const paddleCenter = rightP.y + rightP.height / 2;
+      const diff = ball.y - paddleCenter;
+      const aiSpeed = 4; // tweak for difficulty
+      if (Math.abs(diff) > 10) {
+        rightP.y += Math.sign(diff) * aiSpeed;
+      }
+      clampPaddles();
+    }
+
+    // Collision detection between ball and paddle
+    function paddleCollision(p, isLeft) {
+      // Check box overlap
+      if (ball.x - ball.r <= p.x + p.width && ball.x + ball.r >= p.x &&
+          ball.y + ball.r >= p.y && ball.y - ball.r <= p.y + p.height) {
+
+        // Calculate where on the paddle the ball hit
+        const relativeIntersectY = (ball.y - (p.y + p.height/2));
+        const normalized = relativeIntersectY / (p.height/2); // [-1,1]
+        const maxBounceAngle = Math.PI / 3; // 60 degrees
+        const bounceAngle = normalized * maxBounceAngle;
+
+        // Increase speed a little on each paddle hit (caps to avoid runaway)
+        ball.speed = Math.min(ball.speed * 1.05, 12);
+
+        // Set new velocity based on paddle side
+        const dir = isLeft ? 1 : -1;
+        ball.dx = dir * ball.speed * Math.cos(bounceAngle);
+        ball.dy = ball.speed * Math.sin(bounceAngle);
+
+        // Move ball out of paddle to avoid sticky collisions
+        if (isLeft) ball.x = p.x + p.width + ball.r + 0.1;
+        else ball.x = p.x - ball.r - 0.1;
+      }
+    }
+
+    // Draw net
+    function drawNet() {
+      ctx.fillStyle = '#444';
+      const step = 14;
+      const w = 2, h = 8;
+      for (let y = 0; y < H; y += step) {
+        ctx.fillRect((W - w) / 2, y, w, h);
+      }
+    }
+
+    // Draw everything
+    function draw() {
+      ctx.clearRect(0,0,W,H);
+      // Background
+      ctx.fillStyle = '#000';
+      ctx.fillRect(0,0,W,H);
+
+      // Net
+      drawNet();
+
+      // Paddles
+      ctx.fillStyle = '#fff';
+      ctx.fillRect(leftP.x, leftP.y, leftP.width, leftP.height);
+      ctx.fillRect(rightP.x, rightP.y, rightP.width, rightP.height);
+
+      // Ball
+      ctx.beginPath();
+      ctx.fillStyle = '#fff';
+      ctx.arc(ball.x, ball.y, ball.r, 0, Math.PI * 2);
+      ctx.fill();
+
+      // Scoreboard
+      ctx.fillStyle = '#ddd';
+      ctx.font = '28px monospace';
+      ctx.textAlign = 'center';
+      ctx.fillText(scores.left + '  —  ' + scores.right, W/2, 40);
+
+      // Small hint
+      ctx.font = '12px monospace';
+      ctx.fillStyle = '#888';
+      ctx.fillText('Left: Mouse or Up/Down arrows', 120, H - 10);
+      ctx.fillText('Right: Computer', W - 140, H - 10);
+    }
+
+    // Update game state
+    function update() {
+      // Move left paddle by keyboard (mouse overrides if moved)
+      if (upPressed) leftP.y -= leftP.height ? paddle.speed : 0;
+      if (downPressed) leftP.y += leftP.height ? paddle.speed : 0;
+      clampPaddles();
+
+      // Move ball
+      ball.x += ball.dx;
+      ball.y += ball.dy;
+
+      // Wall collisions (top/bottom)
+      if (ball.y - ball.r <= 0) {
+        ball.y = ball.r;
+        ball.dy = -ball.dy;
+      }
+      if (ball.y + ball.r >= H) {
+        ball.y = H - ball.r;
+        ball.dy = -ball.dy;
+      }
+
+      // Paddle collisions
+      paddleCollision(leftP, true);
+      paddleCollision(rightP, false);
+
+      // Scoring: left misses
+      if (ball.x - ball.r <= 0) {
+        scores.right++;
+        resetBall(true); // send ball toward the right player (computer receives)
+      }
+      // Right misses
+      if (ball.x + ball.r >= W) {
+        scores.left++;
+        resetBall(false); // send ball toward left
+      }
+
+      // Update computer paddle
+      updateComputer();
+    }
+
+    // Game loop
+    function loop() {
+      update();
+      draw();
+      requestAnimationFrame(loop);
+    }
+
+    // Start the game loop
+    loop();
+
+    // Keep canvas focused to capture keyboard
+    canvas.setAttribute('tabindex','0');
+    canvas.focus();
+  </script>
+</body>
+</html>
